@@ -596,6 +596,10 @@
       margin-bottom: 10px;
     }
 
+    .gallery-thumbs:empty {
+      display: none;
+    }
+
     .g-thumb {
       width: 48px;
       height: 48px;
@@ -608,9 +612,6 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 10px;
-      font-weight: 700;
-      color: #475569;
     }
 
     .g-thumb.active {
@@ -825,14 +826,29 @@
       });
     }
 
-    function handleImgFallback(imgEl, basePath) {
+    // 若所有后缀均读取不到，直接移除该缩略图格子（.g-thumb），避免出现空白位或编号方块
+    function handleThumbError(imgEl, basePath) {
       let step = Number(imgEl.dataset.extStep || 0);
       step += 1;
       if (step < EXT_CANDIDATES.length) {
         imgEl.dataset.extStep = String(step);
         imgEl.src = basePath + EXT_CANDIDATES[step];
       } else {
-        imgEl.style.display = "none";
+        const thumbEl = imgEl.closest(".g-thumb");
+        if (thumbEl) thumbEl.remove();
+        else imgEl.remove();
+      }
+    }
+
+    function handleMainImgError(imgEl, basePath) {
+      let step = Number(imgEl.dataset.extStep || 0);
+      step += 1;
+      if (step < EXT_CANDIDATES.length) {
+        imgEl.dataset.extStep = String(step);
+        imgEl.src = basePath + EXT_CANDIDATES[step];
+      } else {
+        const box = imgEl.closest(".gallery-main");
+        if (box) box.style.display = "none";
       }
     }
 
@@ -890,7 +906,7 @@
         return `
           <article class="card">
             <div class="card-thumb" onclick="openDetail(${p.id})">
-              <img src="${basePath}.png" data-ext-step="0" alt="${escapeAttr(p.name)}" onerror="handleImgFallback(this, '${escapeAttr(basePath)}')" />
+              <img src="${basePath}.png" data-ext-step="0" alt="${escapeAttr(p.name)}" onerror="handleMainImgError(this, '${escapeAttr(basePath)}')" />
               <div class="thumb-overlay">
                 <span class="discount-badge">黑五 ${p.zhe} 折 · 省 ${p.pct_off}%</span>
                 <div class="save-callout">立省 ${fmtRM(p.saved)}！</div>
@@ -967,13 +983,13 @@
           <h3 class="sheet-title">${p.name}</h3>
           <button class="close-btn" onclick="closeModal('detailModal')">×</button>
         </div>
-        <div class="gallery-main">
-          <img id="galleryMainImg" src="${galleryItems[0].base}.png" data-ext-step="0" alt="${escapeAttr(p.name)}" onerror="handleImgFallback(this, '${escapeAttr(galleryItems[0].base)}')" />
+        <div class="gallery-main" id="galleryMainBox">
+          <img id="galleryMainImg" src="${galleryItems[0].base}.png" data-ext-step="0" alt="${escapeAttr(p.name)}" onerror="handleMainImgError(this, '${escapeAttr(galleryItems[0].base)}')" />
         </div>
         <div class="gallery-thumbs" id="galleryThumbs">
           ${galleryItems.map((g, idx) => `
             <div class="g-thumb ${idx === 0 ? "active" : ""}" onclick="selectGallery(this, '${escapeAttr(g.base)}')">
-              <img src="${g.base}.png" data-ext-step="0" alt="${g.label}" onerror="this.parentElement.textContent='${g.label}'" />
+              <img src="${g.base}.png" data-ext-step="0" alt="${g.label}" onerror="handleThumbError(this, '${escapeAttr(g.base)}')" />
             </div>
           `).join("")}
         </div>
@@ -997,11 +1013,15 @@
       window.selectGallery = (el, base) => {
         document.querySelectorAll("#galleryThumbs .g-thumb").forEach((t) => t.classList.remove("active"));
         el.classList.add("active");
+        const box = document.getElementById("galleryMainBox");
         const mainImg = document.getElementById("galleryMainImg");
-        mainImg.style.display = "block";
-        mainImg.dataset.extStep = "0";
-        mainImg.src = base + ".png";
-        mainImg.onerror = () => handleImgFallback(mainImg, base);
+        if (box) box.style.display = "flex";
+        if (mainImg) {
+          mainImg.style.display = "block";
+          mainImg.dataset.extStep = "0";
+          mainImg.src = base + ".png";
+          mainImg.onerror = () => handleMainImgError(mainImg, base);
+        }
       };
 
       window.selectVariantPill = (el, v) => {

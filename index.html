@@ -431,7 +431,7 @@
     .btn {
       border: none;
       border-radius: 9px;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       padding: 7px 6px;
       cursor: pointer;
@@ -440,6 +440,7 @@
       justify-content: center;
       gap: 3px;
       transition: opacity 0.15s ease;
+      white-space: nowrap;
     }
 
     .btn:active {
@@ -448,19 +449,29 @@
 
     .btn-add {
       flex: 1;
+      min-width: 0;
       background: var(--bg-night);
       color: var(--gold);
+    }
+
+    .btn-select-spec {
+      flex: 1;
+      min-width: 0;
+      background: #1e293b;
+      color: #fde68a;
+      border: 1px solid rgba(245, 200, 105, 0.45);
     }
 
     .btn-wa {
       background: #16a34a;
       color: #ffffff;
       padding: 7px 8px;
+      flex-shrink: 0;
     }
 
     .cols-3 .btn {
-      font-size: 9.5px;
-      padding: 5px 4px;
+      font-size: 9px;
+      padding: 5px 3px;
       border-radius: 7px;
     }
 
@@ -622,6 +633,39 @@
       width: 100%;
       height: 100%;
       object-fit: cover;
+      display: block;
+    }
+
+    .deal-diff-box {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+
+    .deal-top-row {
+      font-size: 15px;
+      color: #991b1b;
+      font-weight: 800;
+      line-height: 1.45;
+    }
+
+    .deal-final-price {
+      display: inline-block;
+      font-size: 21px;
+      font-weight: 900;
+      color: #dc2626;
+      letter-spacing: 0.2px;
+      vertical-align: baseline;
+    }
+
+    .deal-bottom-row {
+      font-size: 12px;
+      color: #b91c1c;
+      font-weight: 700;
+      margin-top: 4px;
+      line-height: 1.35;
     }
 
     .variant-pills {
@@ -739,7 +783,7 @@
   </style>
 </head>
 <body>
-  <div id="toast" class="toast">已加入清单</div>
+  <div id="toast" class="toast">已加入购物车</div>
 
   <header class="hero">
     <div class="hero-top">
@@ -826,7 +870,13 @@
       });
     }
 
-    // 若所有后缀均读取不到，直接移除该缩略图格子（.g-thumb），避免出现空白位或编号方块
+    function parseVariants(variantsStr) {
+      return String(variantsStr || "")
+        .split("、")
+        .map((v) => v.trim())
+        .filter(Boolean);
+    }
+
     function handleThumbError(imgEl, basePath) {
       let step = Number(imgEl.dataset.extStep || 0);
       step += 1;
@@ -834,6 +884,14 @@
         imgEl.dataset.extStep = String(step);
         imgEl.src = basePath + EXT_CANDIDATES[step];
       } else {
+        const thumbEl = imgEl.closest(".g-thumb");
+        if (thumbEl) thumbEl.remove();
+        else imgEl.remove();
+      }
+    }
+
+    function handleThumbLoad(imgEl) {
+      if (!imgEl.complete || imgEl.naturalWidth === 0 || imgEl.naturalHeight === 0) {
         const thumbEl = imgEl.closest(".g-thumb");
         if (thumbEl) thumbEl.remove();
         else imgEl.remove();
@@ -901,8 +959,15 @@
       const grid = document.getElementById("productGrid");
 
       grid.innerHTML = list.map((p) => {
-        const firstVariant = p.variants.split("、")[0];
+        const variantList = parseVariants(p.variants);
+        const hasMultipleSpecs = variantList.length > 1;
+        const singleVariant = variantList[0] || "现货款式";
         const basePath = `${p.folder}/${p.id}a`;
+
+        const actionBtnHtml = hasMultipleSpecs
+          ? `<button class="btn btn-select-spec" onclick="openDetail(${p.id})">+ 选择规格</button>`
+          : `<button class="btn btn-add" onclick="quickAdd(${p.id}, '${escapeAttr(singleVariant)}')">+加入购物车</button>`;
+
         return `
           <article class="card">
             <div class="card-thumb" onclick="openDetail(${p.id})">
@@ -921,7 +986,7 @@
                 <div class="price-before">原价 ${fmtRM(p.before)}</div>
               </div>
               <div class="card-actions">
-                <button class="btn btn-add" onclick="quickAdd(${p.id}, '${escapeAttr(firstVariant)}')">＋ 加入</button>
+                ${actionBtnHtml}
                 <button class="btn btn-wa" onclick="directWA(${p.id}, '${escapeAttr(p.variants)}')">WA</button>
               </div>
             </div>
@@ -931,7 +996,7 @@
     }
 
     function escapeAttr(str) {
-      return String(str).replace(/'/g, "\\'").replace(/"/g, "&quot;");
+      return String(str).replace(/'/g, "\'").replace(/"/g, "&quot;");
     }
 
     function quickAdd(id, variant) {
@@ -952,7 +1017,7 @@
         });
       }
       updateCartBar();
-      showToast(`已加入：${prod.name.split(" ")[0]} (${variant})`);
+      showToast(`已加入购物车：${prod.name.split(" ")[0]} (${variant})`);
     }
 
     function updateCartBar() {
@@ -969,7 +1034,7 @@
     function openDetail(id) {
       const p = PRODUCTS.find((x) => x.id === id);
       if (!p) return;
-      const variantList = p.variants.split("、").map((v) => v.trim()).filter(Boolean);
+      const variantList = parseVariants(p.variants);
       let selectedVariant = variantList[0] || "现货款式";
       const letters = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
       const galleryItems = letters.map((ch) => ({
@@ -989,23 +1054,27 @@
         <div class="gallery-thumbs" id="galleryThumbs">
           ${galleryItems.map((g, idx) => `
             <div class="g-thumb ${idx === 0 ? "active" : ""}" onclick="selectGallery(this, '${escapeAttr(g.base)}')">
-              <img src="${g.base}.png" data-ext-step="0" alt="${g.label}" onerror="handleThumbError(this, '${escapeAttr(g.base)}')" />
+              <img src="${g.base}.png" data-ext-step="0" alt="${g.label}" onload="handleThumbLoad(this)" onerror="handleThumbError(this, '${escapeAttr(g.base)}')" />
             </div>
           `).join("")}
         </div>
         <p style="margin:0 0 10px;font-size:13px;color:#334155;line-height:1.5;">${p.intro}</p>
-        <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:10px 12px;margin-bottom:12px;">
-          <div style="font-size:12px;color:#991b1b;font-weight:700;">🔥 黑五超值价差：打折前 ${fmtRM(p.before)} → 现仅 ${fmtRM(p.price)}</div>
-          <div style="font-size:15px;color:#dc2626;font-weight:900;margin-top:3px;">单件直接省下 ${fmtRM(p.saved)}（${p.zhe} 折 / 省 ${p.pct_off}%）</div>
+        <div class="deal-diff-box">
+          <div class="deal-top-row">
+            🔥 黑五超值价差：打折前 ${fmtRM(p.before)} → 现仅 <span class="deal-final-price">${fmtRM(p.price)}</span>
+          </div>
+          <div class="deal-bottom-row">
+            单件直接省下 ${fmtRM(p.saved)}（${p.zhe} 折 / 省 ${p.pct_off}%）
+          </div>
         </div>
-        <div style="font-size:12.5px;font-weight:800;">选择有货款式：</div>
+        <div style="font-size:12.5px;font-weight:800;">${variantList.length > 1 ? "请选择款式：" : "当前款式："}</div>
         <div class="variant-pills" id="detailVariants">
           ${variantList.map((v, idx) => `
             <button class="v-pill ${idx === 0 ? "active" : ""}" onclick="selectVariantPill(this, '${escapeAttr(v)}')">${v}</button>
           `).join("")}
         </div>
         <div style="display:flex;gap:8px;">
-          <button class="btn btn-add" style="flex:1;padding:11px;font-size:13px;border-radius:12px;" id="detailAddBtn">＋ 加入清单</button>
+          <button class="btn btn-add" style="flex:1;padding:11px;font-size:13px;border-radius:12px;" id="detailAddBtn">+加入购物车</button>
           <button class="btn btn-wa" style="padding:11px 14px;font-size:13px;border-radius:12px;" id="detailWaBtn">WhatsApp 预订</button>
         </div>
       `;
@@ -1037,9 +1106,12 @@
 
       document.getElementById("detailWaBtn").onclick = () => {
         const msg = encodeURIComponent(
-          `你好 Neko Haul！我想预订 Blue Label 黑五特价款：\n` +
-          `• 商品：${p.name}\n` +
-          `• 款式：${selectedVariant}\n` +
+          `你好 Neko Haul！我想预订 Blue Label 黑五特价款：
+` +
+          `• 商品：${p.name}
+` +
+          `• 款式：${selectedVariant}
+` +
           `• 黑五售价：${fmtRM(p.price)}（原价 ${fmtRM(p.before)}，省 ${fmtRM(p.saved)}）`
         );
         window.open(`https://wa.me/${WA_PHONE}?text=${msg}`, "_blank");
@@ -1052,9 +1124,12 @@
       const p = PRODUCTS.find((x) => x.id === id);
       if (!p) return;
       const msg = encodeURIComponent(
-        `你好 Neko Haul！我想咨询/预订 Blue Label 黑五特价款：\n` +
-        `• 商品：${p.name}\n` +
-        `• 有货款式：${variants}\n` +
+        `你好 Neko Haul！我想咨询/预订 Blue Label 黑五特价款：
+` +
+        `• 商品：${p.name}
+` +
+        `• 有货款式：${variants}
+` +
         `• 黑五售价：${fmtRM(p.price)}（原价 ${fmtRM(p.before)}，现省 ${fmtRM(p.saved)}）`
       );
       window.open(`https://wa.me/${WA_PHONE}?text=${msg}`, "_blank");
@@ -1123,12 +1198,18 @@
       const totalSaved = cart.reduce((s, i) => s + i.saved * i.qty, 0);
       const lines = cart.map((i, n) =>
         `${n + 1}. ${i.name} (${i.variant}) x${i.qty} = ${fmtRM(i.price * i.qty)} [省 ${fmtRM(i.saved * i.qty)}]`
-      ).join("\n");
+      ).join("
+");
 
       const text = encodeURIComponent(
-        `你好 Neko Haul (@neko.haul)！这是我的 Blue Label Black Friday Sale 选购清单：\n\n` +
-        `${lines}\n\n` +
-        `• 共省下：${fmtRM(totalSaved)}\n` +
+        `你好 Neko Haul (@neko.haul)！这是我的 Blue Label Black Friday Sale 选购清单：
+
+` +
+        `${lines}
+
+` +
+        `• 共省下：${fmtRM(totalSaved)}
+` +
         `• 折后合计：${fmtRM(totalPrice)}`
       );
       window.open(`https://wa.me/${WA_PHONE}?text=${text}`, "_blank");

@@ -560,6 +560,8 @@
       padding: 5px 5px;
     }
 
+    .brand-link { color: inherit; text-decoration: underline; text-decoration-color: rgba(245, 200, 105, .55); text-underline-offset: 3px; }
+    .brand-link:hover, .brand-link:focus-visible { color: var(--gold); }
     .cart-bar {
       cursor: pointer;
       position: fixed;
@@ -956,6 +958,7 @@
     .co-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .co-grid2 > div { min-width: 0; }
     .co-opt { font-weight: 500; color: var(--text-dark-muted); }
+    .co-remember small { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 500; color: var(--text-dark-muted); line-height: 1.4; }
     .co-hint { margin-top: 5px; font-size: 11.5px; color: var(--text-dark-muted); }
     .co-hint.warn { color: #b91c1c; font-weight: 700; }
     .co-input:disabled { background: #eef1f5; color: #64748b; -webkit-text-fill-color: #64748b; cursor: not-allowed; opacity: 1; }
@@ -1124,7 +1127,7 @@
       <div class="brand-meta">
         <span class="brand-tag">日本商品馆 · 好物带回家</span>
         <h1 class="brand-title">Neko Haul 日本代购</h1>
-        <p class="brand-sub">Instagram @neko.haul · WhatsApp 014-3205376</p>
+        <p class="brand-sub"><a class="brand-link" href="https://www.instagram.com/neko.haul/" target="_blank" rel="noopener">Instagram @neko.haul</a> · <a class="brand-link" href="https://wa.me/60143205376" target="_blank" rel="noopener" id="brandWa">WhatsApp 014-3205376</a></p>
       </div>
     </div>
 
@@ -1953,7 +1956,7 @@
     const coEsc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const coOn = () => !!(CHECKOUT.endpoint && /^https:\/\//.test(CHECKOUT.endpoint));
 
-    let CO = { form: { name: "", wa: "", region: "west", line1: "", line2: "", postcode: "", city: "", state: "", cityOpts: [], note: "", agree: false }, order: null, busy: false, receipt: null, err: "" };
+    let CO = { form: { name: "", wa: "", region: "west", line1: "", line2: "", postcode: "", city: "", state: "", cityOpts: [], note: "", agree: false, remember: true }, order: null, busy: false, receipt: null, err: "" };
     try {
       const s = JSON.parse(sessionStorage.getItem("nh_order") || "null");
       if (s && s.orderNo && s.token) CO.order = s;
@@ -1994,11 +1997,52 @@
       openCheckout();
     }
 
+    // ---- 记住客户资料（只存在这个浏览器里，下次结账自动带入）----
+    const CO_PROFILE_KEY = "nh_profile";
+    function coHasProfile() {
+      try { return !!localStorage.getItem(CO_PROFILE_KEY); } catch (e) { return false; }
+    }
+    function coRestoreProfile() {
+      let d = null;
+      try { d = JSON.parse(localStorage.getItem(CO_PROFILE_KEY) || "null"); } catch (e) {}
+      if (!d || typeof d !== "object") return;
+      const f = CO.form;
+      if (f.name || f.wa || f.line1 || f.postcode) return;   // 已经填过就不覆盖
+      f.name = String(d.name || "").slice(0, 80);
+      f.wa = String(d.wa || "").slice(0, 20);
+      f.line1 = String(d.line1 || "").replace(/[^\x20-\x7E]/g, "").slice(0, 100);
+      f.line2 = String(d.line2 || "").replace(/[^\x20-\x7E]/g, "").slice(0, 100);
+      f.postcode = /^\d{5}$/.test(d.postcode) ? d.postcode : "";
+      const hit = f.postcode ? coLookup(f.postcode) : null;
+      if (hit) {
+        f.state = hit[0][0];
+        f.cityOpts = hit.map((h) => h[1]);
+        f.city = f.cityOpts.includes(d.city) ? d.city : f.cityOpts[0];
+        f.region = CO_EAST.includes(f.state) ? "east" : "west";
+      } else {
+        f.postcode = ""; f.state = ""; f.city = ""; f.cityOpts = [];
+      }
+    }
+    function coSaveProfile() {
+      const f = CO.form;
+      try {
+        if (!f.remember) { localStorage.removeItem(CO_PROFILE_KEY); return; }
+        localStorage.setItem(CO_PROFILE_KEY, JSON.stringify({ name: f.name.trim(), wa: f.wa.trim(), line1: f.line1.trim(), line2: f.line2.trim(), postcode: f.postcode, city: f.city }));
+      } catch (e) {}
+    }
+    function coForgetProfile() {
+      try { localStorage.removeItem(CO_PROFILE_KEY); } catch (e) {}
+      CO.form = Object.assign({}, CO.form, { name: "", wa: "", line1: "", line2: "", postcode: "", city: "", state: "", cityOpts: [], region: "west" });
+      showToast(coT("已清除保存的资料", "Saved details cleared"));
+      renderCheckout();
+    }
+
     function openCheckout() {
       if (!coOn()) return;
       if (!CO.order && cart.length === 0) { showToast(coT("清单还是空的", "Your list is empty")); return; }
       closeModal("cartModal");
       CO.err = "";
+      if (!CO.restored) { CO.restored = true; coRestoreProfile(); }
       renderCheckout();
       document.getElementById("checkoutModal").classList.add("show");
     }
@@ -2073,6 +2117,8 @@
         <input class="co-input" id="coNote" type="text" maxlength="200" value="${coEsc(f.note)}" oninput="CO.form.note=this.value">
         <ul class="co-terms">${terms}</ul>
         <label class="co-check"><input type="checkbox" id="coAgree" ${f.agree ? "checked" : ""} onchange="CO.form.agree=this.checked"><span>${coT("我已阅读并同意以上说明", "I have read and agree to the above")}</span></label>
+        <label class="co-check co-remember"><input type="checkbox" id="coRemember" ${f.remember ? "checked" : ""} onchange="CO.form.remember=this.checked"><span>${coT("记住我的资料，下次结账不用重填", "Remember my details for next time")}<small>${coT("只保存在这部手机或浏览器里，不会上传。公用电脑请不要勾选。", "Saved only on this device. Please untick on a shared computer.")}</small></span></label>
+        ${coHasProfile() ? `<button type="button" class="co-link" onclick="coForgetProfile()">${coT("清除已保存的资料", "Clear saved details")}</button>` : ""}
         <div class="co-err" id="coErr" role="alert">${coEsc(CO.err)}</div>
         <button class="wa-submit-btn co-go" id="coSubmit" onclick="coSubmitInfo()">${coT("提交订单，去转账", "Place order and pay")}</button>`;
     }
@@ -2204,6 +2250,7 @@
       CO.busy = false;
       if (res && res.ok && res.orderNo && res.token) {
         CO.order = { orderNo: res.orderNo, token: res.token, total: Number(res.total) || coSub(), name, wa: waDigits, done: false };
+        coSaveProfile();
         CO.receipt = null;
         coSave();
         renderCheckout();
